@@ -76,9 +76,9 @@ typedef struct SUPAData {
   unsigned long iCallTargetID;
 } supaCFG;
 
-// [OS-CFI]Function* can map a set of Instruction*
-typedef std::map<const llvm::Value *, unsigned long> ValToIDMap;
-typedef std::map<const llvm::Value *, unsigned long>::iterator ValToIDMapIt;
+// [OS-CFI] SVF NodeID maps to llvm::Value* (avoids overwriting duplicate NodeIDs per Value*)
+typedef std::map<unsigned long, const llvm::Value *> ValToIDMap;
+typedef std::map<unsigned long, const llvm::Value *>::iterator ValToIDMapIt;
 typedef std::map<llvm::Instruction *, unsigned long> InstToIDMap;
 typedef std::map<llvm::Instruction *, unsigned long>::iterator InstToIDMapIt;
 typedef std::map<llvm::Function *, std::set<llvm::Instruction *>>

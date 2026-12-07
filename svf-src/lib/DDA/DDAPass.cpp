@@ -475,10 +475,10 @@ void DDAPass::createLabelForValue(SVFModule SM) {
   std::vector<Constant *> listBA;
 
   for (ValToIDMapIt fit = mapValID.begin(); fit != mapValID.end(); ++fit) {
-    Value *val = (Value *)fit->first;
+    unsigned long id = fit->first;
+    Value *val = (Value *)fit->second;
     if (isa<Constant>(val)) {
       Constant *C = dyn_cast<Constant>(val);
-      unsigned long id = fit->second;
 
       Constant *CConst =
           ConstantExpr::getCast(Instruction::BitCast, C, int32PtTy);
@@ -506,6 +506,7 @@ void DDAPass::createLabelForValue(SVFModule SM) {
 // between an indirect call and a function signature
 bool DDAPass::isTypeMatch(const Instruction *sink, const Value *source) {
   int nFnArg = 0, nCallArg = 0;
+  bool callIsVarArg = false;
   vector<const Type *> fnArgList, callArgList;
   if (isa<Function>(source)) {
     const Function *fn = dyn_cast<Function>(source);
@@ -522,6 +523,7 @@ bool DDAPass::isTypeMatch(const Instruction *sink, const Value *source) {
       if (cBase->getFunctionType()->getReturnType() != rTy) {
         return false;
       }
+      callIsVarArg = cBase->getFunctionType()->isVarArg();
       nCallArg = cBase->getNumArgOperands();
       for (int i = 0; i < cBase->getNumArgOperands(); i++) {
         const Value *arg = cBase->getArgOperand(i);
@@ -533,6 +535,7 @@ bool DDAPass::isTypeMatch(const Instruction *sink, const Value *source) {
       if (cBase->getFunctionType()->getReturnType() != rTy) {
         return false;
       }
+      callIsVarArg = cBase->getFunctionType()->isVarArg();
       nCallArg = cBase->getNumArgOperands();
       for (int i = 0; i < cBase->getNumArgOperands(); i++) {
         const Value *arg = cBase->getArgOperand(i);
@@ -541,7 +544,8 @@ bool DDAPass::isTypeMatch(const Instruction *sink, const Value *source) {
       }
     }
 
-    if (nFnArg == nCallArg) {
+    if ((fn->isVarArg() && callIsVarArg && nCallArg >= nFnArg) ||
+        (!fn->isVarArg() && !callIsVarArg && nFnArg == nCallArg)) {
       for (int i = 0; i < nFnArg; i++) {
         if (fnArgList[i] != callArgList[i]) {
           return false;
@@ -771,7 +775,7 @@ void DDAPass::computeCFG(SVFModule M) {
         sItem->iCallID = iCallID;
         sItem->iCallTarget = _pta->getValueFromNodeID(*pit);
         sItem->iCallTargetID = *pit;
-        mapValID[sItem->iCallTarget] = *pit;
+        mapValID[*pit] = sItem->iCallTarget;
 
         supaCFGList.push_back(sItem);
         // if the points-to set is overapproximated, then type mismatch can
