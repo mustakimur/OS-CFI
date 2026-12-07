@@ -4292,6 +4292,7 @@ RValue CodeGenFunction::EmitCall(const CGFunctionInfo &CallInfo,
         std::string idCreator;
         llvm::raw_string_ostream rso(idCreator);
         loadCalleePtr->print(rso);
+        rso.flush();
         idCreator +=
             ("[" + loadCalleePtr->getParent()->getParent()->getName().str() +
              "]");
@@ -4391,6 +4392,7 @@ RValue CodeGenFunction::EmitCall(const CGFunctionInfo &CallInfo,
         std::string idCreator;
         llvm::raw_string_ostream rso(idCreator);
         phiCalleePtr->print(rso);
+        rso.flush();
         idCreator +=
             ("[" + phiCalleePtr->getParent()->getParent()->getName().str() +
              "]");

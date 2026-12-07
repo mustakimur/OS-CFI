@@ -146,6 +146,7 @@ llvm::StoreInst *CodeGenFunction::EmitStoreToMetadata(llvm::Value *Val,
     std::string st;
     llvm::raw_string_ostream rso(st);
     Store->print(rso);
+    rso.flush();
 
     string key = fn + st;
     std::hash<std::string> hash_fn;

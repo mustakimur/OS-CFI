@@ -1593,6 +1593,7 @@ CGCXXABI::AddedStructorArgs ItaniumCXXABI::addImplicitConstructorArgs(
     std::string cxfn;
     llvm::raw_string_ostream rso(cxfn);
     D->print(rso);
+    rso.flush();
 
     string key = cl + cxfn + fn;
 
@@ -1835,6 +1836,7 @@ CGCallee ItaniumCXXABI::getVirtualFunctionPointer(CodeGenFunction &CGF,
     std::string idCreator;
     llvm::raw_string_ostream rso(idCreator);
     Loc.print(rso, CGM.getContext().getSourceManager());
+    rso.flush();
     unsigned long id = hash_fn(idCreator) % 10000000;
 
     llvm::Value *id_value = llvm::ConstantInt::get(CGM.IntTy, id, false);
