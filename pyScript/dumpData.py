@@ -1,44 +1,80 @@
 import sys
 import r2pipe
 
+_r2 = None
+_av_lines = None
+_jmp_map = None
+_jne_map = None
+_cs_cache = {}
+_vt_cache = {}
+
+
+def _build_insn_map(out):
+    mapping = {}
+    for line in out.strip().splitlines():
+        parts = line.strip().split()
+        if len(parts) >= 2:
+            target = parts[-1].lower()
+            if target.startswith("0x") and target not in mapping:
+                mapping[target] = line
+    return mapping
+
+
+def _get_r2():
+    global _r2, _av_lines, _jmp_map, _jne_map
+    if _r2 is None:
+        bFile = str(sys.argv[1]) + str(sys.argv[2])
+        _r2 = r2pipe.open(bFile)
+        _r2.cmd("aaa")
+        _r2.cmd("e scr.utf8=false")
+        _r2.cmd("e scr.color=false")
+        _av_lines = _r2.cmd("av").strip().split('\n')
+        _jmp_map = _build_insn_map(_r2.cmd("/aF jmp "))
+        _jne_map = _build_insn_map(_r2.cmd("/aF jne "))
+    return _r2
+
+
+def _parse_addr(line):
+    tok = line.strip().lstrip('|│┌└ ').strip().split(' ')[0]
+    return int(tok, 16)
+
+
 def fixCS(query):
+    if query in _cs_cache:
+        return _cs_cache[query]
     res = query
-    bFile = str(sys.argv[1]) + str(sys.argv[2])
-    r2 = r2pipe.open(bFile)
-    r2.cmd("aaa")
+    r2 = _get_r2()
+    q_hex = hex(query).lower()
 
-    r2.cmd("s " + hex(query))
-    r2.cmd("sf.")
-
-    item = r2.cmd("/c jmp " + hex(query))
-    if (len(item) > 0):
-        res = int(item.strip('|').strip().split(' ')[0], 16)
+    item = _jmp_map.get(q_hex)
+    if item:
+        res = _parse_addr(item)
     else:
-        item = r2.cmd("/c jne " + hex(query))
-        if (len(item) > 0):
-            item = r2.cmd("pd -1")
-            res = int(item.strip('|').strip().split(' ')[0], 16)
-    
-    r2.quit()
+        item = _jne_map.get(q_hex)
+        if item:
+            pd_out = r2.cmd("pd -1 @ " + q_hex)
+            if pd_out.strip():
+                res = _parse_addr(pd_out.strip().splitlines()[-1])
+
+    _cs_cache[query] = res
     return res
 
+
 def fixVTable(query):
+    if query in _vt_cache:
+        return _vt_cache[query]
     res = query
     mind = 1000
-    bFile = str(sys.argv[1]) + str(sys.argv[2])
-    r2 = r2pipe.open(bFile)
-    r2.cmd("aaa")
+    _get_r2()
 
-    items = r2.cmd("av")
-    arr = items.strip().split('\n')
-    for item in arr:
-        if('Vtable Found at ' in item):
+    for item in _av_lines:
+        if ('Vtable Found at ' in item):
             vt = int(item.split('Vtable Found at')[1], 16)
-            if((vt-query) > 0 and (vt-query) < mind):
-                mind = vt-query
+            if ((vt - query) > 0 and (vt - query) < mind):
+                mind = vt - query
                 res = vt
 
-    r2.quit()
+    _vt_cache[query] = res
     return res
 
 def main():
@@ -69,38 +105,62 @@ def main():
         while eLine:
             items = eLine.strip().split('\t')
             if (items[0] == '2'):
+                target_tag = int(items[3], 10)
+                if target_tag not in tagLabelMap:
+                    eLine = fp.readline()
+                    continue
                 if (len(items) == 6):
+                    ctx_tag = int(items[5], 10)
+                    if ctx_tag not in tagLabelMap:
+                        eLine = fp.readline()
+                        continue
                     key = (items[1], items[2], int(items[4], 10),
-                           fixCS(tagLabelMap[int(items[5], 10)]))
+                           fixCS(tagLabelMap[ctx_tag]))
                 else:
                     key = (items[1], items[2], int(items[4], 10), 0)
 
                 if (not key in osCFG):
                     osCFG[key] = []
                 if(items[1] == '1'):
-                    osCFG[key].append(tagLabelMap[int(items[3], 10)])
+                    osCFG[key].append(tagLabelMap[target_tag])
                 else:
-                    osCFG[key].append(fixVTable(tagLabelMap[int(items[3], 10)]))
+                    osCFG[key].append(fixVTable(tagLabelMap[target_tag]))
             if (items[0] == '3'):
+                target_tag = int(items[3], 10)
+                if target_tag not in tagLabelMap:
+                    eLine = fp.readline()
+                    continue
                 tmp = []
                 tmp.append(items[1])
                 tmp.append(items[2])
+                missing_ctx = False
                 for x in range(4, len(items), 1):
-                    tmp.append(fixCS(tagLabelMap[int(items[x], 10)]))
+                    ctx_tag = int(items[x], 10)
+                    if ctx_tag not in tagLabelMap:
+                        missing_ctx = True
+                        break
+                    tmp.append(fixCS(tagLabelMap[ctx_tag]))
+                if missing_ctx:
+                    eLine = fp.readline()
+                    continue
                 key = tuple(tmp)
                 if (not key in csCFG):
                     csCFG[key] = []
 
-                csCFG[key].append(tagLabelMap[int(items[3], 10)])
+                csCFG[key].append(tagLabelMap[target_tag])
 
             if (items[0] == '4'):
+                target_tag = int(items[3], 10)
+                if target_tag not in tagLabelMap:
+                    eLine = fp.readline()
+                    continue
                 key = (items[1], items[2])
                 if (not key in ciCFG):
                     ciCFG[key] = []
                 if(items[1] == '1'):
-                    ciCFG[key].append(tagLabelMap[int(items[3], 10)])
+                    ciCFG[key].append(tagLabelMap[target_tag])
                 else:
-                    ciCFG[key].append(fixVTable(tagLabelMap[int(items[3], 10)]))
+                    ciCFG[key].append(fixVTable(tagLabelMap[target_tag]))
 
             eLine = fp.readline()
     fp.close()
@@ -152,7 +212,7 @@ def main():
     # cpoint, origin, originctx, target
     fw = open(osFile, "w")
     for k, v in osCFG.items():
-        if (fChoice[(k[0], k[1])] == 2):
+        if (fChoice.get((k[0], k[1])) == 2):
             for item in v:
                 fw.write(
                     str(k[0]) + '\t' + str(k[1]) + '\t' + str(k[2]) + '\t' +
@@ -167,7 +227,7 @@ def main():
     fw3 = open(cs3File, "w")
 
     for k, v in csCFG.items():
-        if (fChoice[(k[0], k[1])] == 3):
+        if (fChoice.get((k[0], k[1])) == 3):
             ctx = ''
             c = 0
             for ii in k:
@@ -195,6 +255,9 @@ def main():
                 fw.write(
                     str(k[0]) + '\t' + str(k[1]) + '\t' + str(item) + '\n')
     fw.close()
+
+    if _r2 is not None:
+        _r2.quit()
 
 
 if (__name__ == '__main__'):

@@ -167,6 +167,39 @@ public:
     std::vector<Constant *> list_P_CI, list_P_CS1, list_P_CS2, list_P_CS3,
         list_P_OS, list_V_CI, list_V_OS;
 
+    Function *P_REF = M.getFunction("pcall_reference_monitor");
+    Function *V_REF = M.getFunction("vcall_reference_monitor");
+
+    // Reconcile mapPD types with actual IR callsite kinds (P_REF = 3 args, V_REF = 4 args)
+    for (Function &Fn : M) {
+      for (BasicBlock &BB : Fn) {
+        for (Instruction &Inst : BB) {
+          if (auto *call = dyn_cast<CallInst>(&Inst)) {
+            Function *callee = call->getCalledFunction();
+            if (!callee || (callee != P_REF && callee != V_REF))
+              continue;
+            if (auto *cint = dyn_cast<ConstantInt>(call->getArgOperand(0))) {
+              unsigned long cid = cint->getZExtValue();
+              auto it = mapPD.find(cid);
+              if (it == mapPD.end())
+                continue;
+              if (callee == P_REF) {
+                if (it->second == V_CI)
+                  it->second = P_CI;
+                else if (it->second == V_OS)
+                  it->second = P_OS;
+              } else {
+                if (it->second == P_CI)
+                  it->second = V_CI;
+                else if (it->second == P_OS || it->second == P_OS_CTX)
+                  it->second = V_OS;
+              }
+            }
+          }
+        }
+      }
+    }
+
     for (pointToECMapIt pIt = mapPEC.begin(); pIt != mapPEC.end(); ++pIt) {
       Constant *cPoint_t = ConstantInt::get(int32Ty, pIt->first, false);
       Constant *cPoint = ConstantFolder().CreateIntToPtr(cPoint_t, int32PtTy);
@@ -211,7 +244,7 @@ public:
                 ConstantFolder().CreateIntToPtr(cContext_t, int32PtTy);
             list_P_CS3.push_back(cContext);
           }
-        } else if (mapPD[pIt->first] == P_OS) {
+        } else if (mapPD[pIt->first] == P_OS || mapPD[pIt->first] == P_OS_CTX) {
           list_P_OS.push_back(cPoint);
           list_P_OS.push_back(cTarget);
           for (auto cIt = (tIt->second).begin(); cIt != (tIt->second).end();
@@ -364,9 +397,6 @@ public:
     gCFG_lenPOS->setInitializer(cfgLenPOS);
 
     Function *U_MPX = M.getFunction("update_mpx_table");
-
-    Function *P_REF = M.getFunction("pcall_reference_monitor");
-    Function *V_REF = M.getFunction("vcall_reference_monitor");
 
     Function *OSCFI_P_CTX_REF =
         M.getFunction("oscfi_pcall_ctx_reference_monitor");

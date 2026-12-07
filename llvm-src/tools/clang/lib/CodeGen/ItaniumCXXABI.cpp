@@ -1585,8 +1585,7 @@ CGCXXABI::AddedStructorArgs ItaniumCXXABI::addImplicitConstructorArgs(
   // OS-CFI includes implicit args into the construction call
   // if it is for a user created class
   if (!(classDecl->isCXX11StandardLayout() || classDecl->isStandardLayout() ||
-        classDecl->isInStdNamespace()) &&
-      !Delegating) {
+        classDecl->isInStdNamespace())) {
     // OS-CFI Origin ID Creator (Begin)
     string cl = classDecl->getNameAsString();
     string fn = CGF.CurFn->getName().str();

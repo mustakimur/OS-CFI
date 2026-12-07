@@ -4281,8 +4281,12 @@ RValue CodeGenFunction::EmitCall(const CGFunctionInfo &CallInfo,
       tempCalleePtr = tempCalleePtr->stripPointerCasts();
       if (isa<llvm::LoadInst>(tempCalleePtr)) {
         auto *loadCalleePtr = dyn_cast<llvm::LoadInst>(tempCalleePtr);
+        llvm::BasicBlock *OrigBB = CI->getParent();
         CI->eraseFromParent();
-        //Cont->removeFromParent();
+        if (InvokeDest) {
+          Builder.SetInsertPoint(OrigBB);
+          Cont->eraseFromParent();
+        }
 
         // create an identification for the ICT
         std::string idCreator;
@@ -4330,8 +4334,12 @@ RValue CodeGenFunction::EmitCall(const CGFunctionInfo &CallInfo,
       } else if (isa<llvm::PHINode>(tempCalleePtr)) {
         // if current IR is a phi node because of pointer-to-member-function
         auto *phiCalleePtr = dyn_cast<llvm::PHINode>(tempCalleePtr);
+        llvm::BasicBlock *OrigBB = CI->getParent();
         CI->eraseFromParent();
-        //Cont->removeFromParent();
+        if (InvokeDest) {
+          Builder.SetInsertPoint(OrigBB);
+          Cont->eraseFromParent();
+        }
 
         // to collect phi calleePtr address, we need to create another phi node
         // in parallel
